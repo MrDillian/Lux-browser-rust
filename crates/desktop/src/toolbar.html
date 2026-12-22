@@ -30,7 +30,7 @@ main{overflow:auto}
 const $=id=>document.getElementById(id),send=s=>window.ipc.postMessage(s)
 window.notice=s=>$('msg').textContent=s
 for(const [id,cmd] of Object.entries({prev:'back',next:'forward',reload:'reload',home:'home'}))$(id).onclick=()=>send(cmd)
-for(const f of document.forms)f.onsubmit=e=>{e.preventDefault();notice('');const v=f.elements[0];v.blur();send('go '+v.value)}
+for(const f of document.forms)f.onsubmit=e=>{e.preventDefault();notice('');const v=f.elements[0],raw=v.value;v.blur();send('go '+raw)}
 for(const el of document.querySelectorAll('[data-url]'))el.onclick=()=>send('go '+el.dataset.url)
 $('addr').onfocus=e=>e.target.select()
 
@@ -41,7 +41,14 @@ function button(text,cmd,title){
  b.textContent=text;b.title=title;b.onclick=()=>{notice('');send(cmd)}
  return b
 }
+let currentURL=''
+$('addr').onblur=()=>{$('addr').value=currentURL}
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey&&e.key==='l'){e.preventDefault();$('addr').focus();$('addr').select()}
+ if(e.key==='Escape')$('addr').blur()
+})
 window.render=s=>{
+ currentURL=s.url
  $('star').disabled=s.home
  $('star').textContent=s.books.includes(s.url)?'★':'☆'
  const name=u=>{try{return new URL(u).hostname||'Loading'}catch{return 'New tab'}}

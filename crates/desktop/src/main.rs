@@ -39,7 +39,7 @@ fn page(
     rules: Rc<Rules>,
 ) -> wry::Result<WebView> {
     let nav = proxy.clone();
-    let popup = proxy.clone();
+
     WebViewBuilder::new_with_web_context(ctx)
         .with_visible(false)
         .with_bounds(bounds(window, 94., None))
@@ -50,12 +50,8 @@ fn page(
             }
             allow
         })
-        .with_new_window_req_handler(move |url, _| {
-            if web_url(&url).is_ok() {
-                let _ = popup.send_event(Action::Command(format!("go {url}")));
-            }
-            NewWindowResponse::Deny
-        })
+        // A background page must never be able to redirect the selected tab.
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_download_started_handler(|_, _| false)
         .with_on_page_load_handler(move |_, _| {
             let _ = proxy.send_event(Action::Refresh);
@@ -182,8 +178,13 @@ fn main() -> Outcome<()> {
     } else {
         String::new()
     };
-    let rules =
-        Rc::new(Rules::parse(&text).map_err(|line| format!("Invalid hosts.txt line {line}"))?);
+    let (rules, warning) = match Rules::parse(&text) {
+        Ok(r) => (Rc::new(r), None),
+        Err(line) => (
+            Rc::new(Rules::default()),
+            Some(format!("Filters off: invalid hosts.txt line {line}")),
+        ),
+    };
     let events = EventLoopBuilder::<Action>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title("Lux")
@@ -209,7 +210,12 @@ fn main() -> Outcome<()> {
         })
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |req| {
-            let _ = tx.send_event(Action::Command(req.into_body()));
+            let cmd = req.into_body();
+            let ready = cmd == "ready";
+            let _ = tx.send_event(Action::Command(cmd));
+            if ready && let Some(message) = &warning {
+                let _ = tx.send_event(Action::Notice(message.clone()));
+            }
         })
         .build_as_child(&window)?;
     let content = page(&window, &mut ctx, events.create_proxy(), rules.clone())?;
