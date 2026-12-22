@@ -8,14 +8,24 @@ form{flex:1;background:white;border-radius:22px;border:1px solid #d9e3da;padding
 main{text-align:center;padding:clamp(35px,15vh,170px) 20px;height:calc(100vh - 94px);background:radial-gradient(ellipse at 50% 140%,#b1d5bc,transparent 65%),radial-gradient(ellipse at 100% 30%,#f6edd3,transparent 54%)}
 h1{font:600 80px/1 'Segoe UI';letter-spacing:-6px;margin:12px auto 34px}main form{max-width:570px;padding:7px 8px 7px 22px;margin:auto;font-size:17px;border-radius:32px;box-shadow:0 12px 30px #17372b0d}main form button{background:#195442;color:white;border-radius:50%;width:40px;height:40px;flex-shrink:0}main form button:hover{background:#28725d}section{justify-content:center;gap:14px;margin:26px auto;flex-wrap:wrap}section button{font-size:14px;background:#ffffff9c;padding:12px 20px;border:1px solid #16392f14}
 #msg{color:#943b20;margin-left:auto;font-size:13px}svg{vertical-align:middle}
+
+#tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
+.tab{display:flex;align-items:center;border-radius:10px;background:#ffffff48}
+.tab.current{background:#f6f7f1}
+.tab button{font-size:13px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;max-width:175px}
+.tab button:hover,#add:hover{background:#c9dbcd}
+#msg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:36%}
+#books{max-height:150px;overflow:auto;max-width:760px}
+#books button{max-width:220px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+main{overflow:auto}
 </style>
-<header><b>Lux</b><span id="msg" role="status"></span></header>
+<header><b>Lux</b><div id="tabs"></div><button id="add" title="New tab">+</button><span id="msg" role="status"></span></header>
 <nav><button id="prev" title="Back" disabled>←</button><button id="next" title="Forward" disabled>→</button><button id="reload" title="Reload">↻</button><button id="home" title="Home">⌂</button>
-<form><input aria-label="Address" id="addr" placeholder="Search or enter an address" spellcheck="false"><button title="Go">→</button></form></nav>
+<form><input aria-label="Address" id="addr" placeholder="Search or enter an address" spellcheck="false"><button title="Go">→</button></form><button id="star" title="Toggle bookmark">&#9734;</button></nav>
 <main><svg width="84" height="66" viewBox="0 0 84 66" aria-hidden="true"><circle cx="55" cy="21" r="17" fill="#ecaa42"/><path d="M29 4L4 57Q42 72 80 38L34 44L45 19Z" fill="#1d5b48"/></svg><h1>Lux</h1>
 <form><input aria-label="Search" placeholder="Search DuckDuckGo or enter a URL" autofocus><button title="Search">→</button></form>
 <section><button data-url="wikipedia.org">Wikipedia</button><button data-url="github.com">GitHub</button><button data-url="rust-lang.org">Rust</button></section>
-</main>
+<section id="books"></section></main>
 <script>
 const $=id=>document.getElementById(id),send=s=>window.ipc.postMessage(s)
 window.notice=s=>$('msg').textContent=s
@@ -23,7 +33,28 @@ for(const [id,cmd] of Object.entries({prev:'back',next:'forward',reload:'reload'
 for(const f of document.forms)f.onsubmit=e=>{e.preventDefault();notice('');const v=f.elements[0];v.blur();send('go '+v.value)}
 for(const el of document.querySelectorAll('[data-url]'))el.onclick=()=>send('go '+el.dataset.url)
 $('addr').onfocus=e=>e.target.select()
+
+$('add').onclick=()=>send('new')
+$('star').onclick=()=>send('star')
+function button(text,cmd,title){
+ const b=document.createElement('button')
+ b.textContent=text;b.title=title;b.onclick=()=>{notice('');send(cmd)}
+ return b
+}
 window.render=s=>{
+ $('star').disabled=s.home
+ $('star').textContent=s.books.includes(s.url)?'★':'☆'
+ const name=u=>{try{return new URL(u).hostname||'Loading'}catch{return 'New tab'}}
+ $('tabs').replaceChildren(...s.tabs.map((u,i)=>{
+  const t=document.createElement('div')
+  t.className='tab'+(i===s.active?' current':'')
+  t.append(button(name(u),'select '+i,u||'New tab'))
+  if(s.tabs.length>1)t.append(button('×','close '+i,'Close tab'))
+  return t
+ }))
+ document.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'})
+ $('books').replaceChildren(...s.books.map(u=>button('★ '+name(u),'go '+u,u)))
+
  document.querySelector('main').hidden=!s.home
  if(document.activeElement!==$('addr'))$('addr').value=s.url
  $('prev').disabled=!s.back;$('next').disabled=!s.forward;$('reload').disabled=s.home

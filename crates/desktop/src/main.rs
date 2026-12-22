@@ -63,49 +63,108 @@ fn page(
         .build_as_child(window)
 }
 
+mod bookmarks;
+use bookmarks::Bookmarks;
+
+struct Tab {
+    view: WebView,
+    home: bool,
+}
 struct Browser {
     toolbar: WebView,
-    content: WebView,
-    home: bool,
+    tabs: Vec<Tab>,
+    active: usize,
     rules: Rc<Rules>,
+    ctx: WebContext,
+    proxy: Proxy,
+    books: Bookmarks,
 }
+
 impl Browser {
     fn layout(&self, w: &Window) -> Outcome<()> {
-        self.content.set_visible(!self.home)?;
+        let home = self.tabs[self.active].home;
+        for (i, t) in self.tabs.iter().enumerate() {
+            t.view.set_visible(i == self.active && !home)?;
+        }
         self.toolbar
-            .set_bounds(bounds(w, 0., (!self.home).then_some(94.)))?;
-        self.content.set_bounds(bounds(w, 94., None))?;
+            .set_bounds(bounds(w, 0., (!home).then_some(94.)))?;
+        self.tabs[self.active]
+            .view
+            .set_bounds(bounds(w, 94., None))?;
         Ok(())
     }
     fn update(&self) -> Outcome<()> {
-        let state = json!({"home":self.home,"url":if self.home{String::new()}else{self.content.url()?},"back":!self.home&&self.content.can_go_back()?,"forward":!self.home&&self.content.can_go_forward()?});
+        let tab = &self.tabs[self.active];
+        let urls = self
+            .tabs
+            .iter()
+            .map(|t| {
+                if t.home {
+                    Ok(String::new())
+                } else {
+                    t.view.url()
+                }
+            })
+            .collect::<wry::Result<Vec<_>>>()?;
+        let state = json!({
+            "home":tab.home,"url":urls[self.active],"tabs":urls,"active":self.active,
+            "books":self.books.urls,
+            "back": !tab.home && tab.view.can_go_back()?,
+            "forward": !tab.home && tab.view.can_go_forward()?
+        });
         self.toolbar
             .evaluate_script(&format!("window.render?.({state})"))?;
         Ok(())
     }
     fn handle(&mut self, w: &Window, action: Action) -> Outcome<()> {
         match action {
-            Action::Command(cmd) => match cmd.as_str() {
-                "back" => self.content.go_back()?,
-                "forward" => self.content.go_forward()?,
-                "reload" => self.content.reload()?,
-                "home" => {
-                    self.home = true;
-                    self.layout(w)?;
-                }
-                _ => {
-                    if let Some(raw) = cmd.strip_prefix("go ") {
-                        let url = resolve(raw)?;
-                        if !self.rules.allows(&url) {
-                            return Err("Blocked by your domain rules".into());
-                        }
-                        self.content.load_url(url.as_str())?;
-                        self.home = false;
+            Action::Command(cmd) => {
+                let tab = &mut self.tabs[self.active];
+                match cmd.as_str() {
+                    "back" => tab.view.go_back()?,
+                    "forward" => tab.view.go_forward()?,
+                    "reload" => tab.view.reload()?,
+                    "home" => {
+                        tab.home = true;
                         self.layout(w)?;
-                        self.content.focus()?;
+                    }
+                    "new" => {
+                        let view = page(w, &mut self.ctx, self.proxy.clone(), self.rules.clone())?;
+                        self.tabs.push(Tab { view, home: true });
+                        self.active = self.tabs.len() - 1;
+                        self.layout(w)?;
+                    }
+                    "star" if !tab.home => self.books.toggle(web_url(&tab.view.url()?)?.into())?,
+                    _ => {
+                        if let Some(raw) = cmd.strip_prefix("go ") {
+                            let url = resolve(raw)?;
+                            if !self.rules.allows(&url) {
+                                return Err("Blocked by your domain rules".into());
+                            }
+                            tab.view.load_url(url.as_str())?;
+                            tab.home = false;
+                            self.layout(w)?;
+                            self.tabs[self.active].view.focus()?;
+                        } else if let Some((kind, idx)) = cmd.split_once(' ') {
+                            let i = idx.parse::<usize>()?;
+                            if i >= self.tabs.len() {
+                                return Ok(());
+                            }
+                            match kind {
+                                "select" => self.active = i,
+                                "close" if self.tabs.len() > 1 => {
+                                    self.tabs.remove(i);
+                                    if i < self.active || self.active == self.tabs.len() {
+                                        self.active -= 1;
+                                    }
+                                }
+                                _ => return Ok(()),
+                            }
+                            self.layout(w)?;
+                        }
                     }
                 }
-            },
+            }
             Action::Refresh => {}
             Action::Notice(msg) => return Err(msg.into()),
         }
@@ -156,8 +215,14 @@ fn main() -> Outcome<()> {
     let content = page(&window, &mut ctx, events.create_proxy(), rules.clone())?;
     let mut browser = Browser {
         toolbar,
-        content,
-        home: true,
+        tabs: vec![Tab {
+            view: content,
+            home: true,
+        }],
+        active: 0,
+        ctx,
+        proxy: events.create_proxy(),
+        books: Bookmarks::open(root.join("bookmarks.json"), events.create_proxy())?,
         rules,
     };
     events.run(move |event, _, flow| {
@@ -167,6 +232,7 @@ fn main() -> Outcome<()> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                browser.books.finish();
                 *flow = ControlFlow::Exit;
                 return;
             }
