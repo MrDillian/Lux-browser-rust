@@ -1,7 +1,7 @@
 //! Windows-specific hooks. All event handlers and COM references stay on Tao's UI thread.
-use super::{Action, Outcome, Proxy};
+use super::{Action, Outcome, Proxy, updates::Live};
 use lux_core::{Policy, web_url};
-use lux_filter::{Rules, network::Network};
+use lux_filter::Rules;
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
@@ -14,7 +14,7 @@ use wry::{WebView, WebViewExtWindows};
 #[derive(Clone)]
 pub struct Services {
     pub rules: Rc<Rules>,
-    pub network: Rc<Network>,
+    pub network: Live,
     pub blocked: Rc<Cell<usize>>,
     pub downloads: Rc<RefCell<Vec<ICoreWebView2DownloadOperation>>>,
     pub proxy: Proxy,
@@ -96,7 +96,11 @@ impl Services {
                         kind(ctx)
                     };
                     if !services.rules.allows(&url)
-                        || services.network.blocks(&target, &source, ty, &method)
+                        || services
+                            .network
+                            .read()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .blocks(&target, &source, ty, &method)
                     {
                         let response = env.CreateWebResourceResponse(
                             None,

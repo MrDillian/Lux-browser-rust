@@ -6,4 +6,4 @@ edition.workspace = true
 [dependencies]
 url.workspace = true
 lux-core.workspace = true
-adblock = "0.14"
+adblock = { version = "0.14", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }

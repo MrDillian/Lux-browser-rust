@@ -1,4 +1,4 @@
-# Lux 0.2
+# Lux 0.3
 
 A modular Windows browser. Rust owns navigation policy and the window. WebView2 owns rendering, networking, cookies, site history and JavaScript. Keep the toolbar separate from untrusted pages. Only the toolbar gets an IPC handler. Tao dispatches UI work on the main thread. Tokio handles local storage away from that thread.
 
@@ -34,9 +34,9 @@ Click the download arrow to see file paths, progress and controls across tabs fo
 
 ## Built-in ad and tracker protection
 
-Lux uses [Brave's adblock-rust](https://github.com/brave/adblock-rust) under MPL 2.0. WebView2 requests are checked locally against network rules from [EasyList](https://easylist.to/easylist/easylist.txt) and [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt). The shield shows a session request count. No extension or proxy is required. Filtering depends on which requests the runtime exposes. Cosmetic rules, scriptlets and first-party video ads are outside this implementation.
+Lux uses [Brave's adblock-rust](https://github.com/brave/adblock-rust) under MPL 2.0. WebView2 requests are checked locally against network rules from [EasyList](https://easylist.to/easylist/easylist.txt) and [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt). The shield shows a session request count. No extension or proxy is required. Filtering depends on which requests the runtime exposes. Lux adds a local YouTube script on selected HTTPS hosts. It hides promoted slots and removes separate ad metadata from recognized initial player data and same-origin player JSON responses. It leaves the media stream intact. Some ads, including ads embedded in the video itself, may still play.
 
-The unmodified snapshots in crates/filter/lists are by [The EasyList authors](https://easylist.to/), used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) per [the list licence](https://easylist.to/pages/licence.html). Each header records its version. Lists are bundled at build time. To update, replace the two text files with the upstream files linked above, run the tests and rebuild. Lux does not contact the list providers on startup.
+The unmodified snapshots in crates/filter/lists are by [The EasyList authors](https://easylist.to/), used under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) per [the list licence](https://easylist.to/pages/licence.html). Each header records its version. Lux uses bundled lists as a fallback. With no valid cache or after 24 hours it automatically fetches both lists from easylist.to over HTTPS in the background. The provider receives the connection IP and Lux version. Validated rules are saved as %LOCALAPPDATA%\Lux\filters.json and applied to new requests in all tabs. A failed check keeps existing rules and retries in an hour while running. Hover the shield to see versions and status. This updates network lists only. The YouTube-specific script ships with Lux.
 
 ## Local data
 
@@ -66,3 +66,13 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 ```
 
 For a manual smoke test, open a second tab, choose Rust, compare the page and address bar, then star it. Restart Lux, open the saved link and toggle the star again. Click Home and verify that the bookmark is gone.
+
+
+## Diagnostics
+
+See [the Windows audit and RAM guide](AUDIT.md) for profiling, command-line checks and the WebView2 checklist. Run the offline YouTube fixtures with Node.js and verify official upstream lists separately with the opt-in network test.
+
+```powershell
+node --test crates/desktop/tests/youtube.mjs
+cargo test -p lux check_upstream -- --ignored --nocapture
+```

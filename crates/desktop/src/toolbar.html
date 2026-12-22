@@ -145,6 +145,8 @@ window.render=s=>{
  document.documentElement.classList.toggle('light',!s.dark)
  $('theme').title=s.dark?'Switch to light theme':'Switch to dark theme'
  $('theme').textContent=s.dark?'☀':'☾'
+ $('shield').title='Requests blocked this session · '+s.filters
+ $('protection').title=s.filters
  showBlocked(s.blocked)
  $('downloads').classList.toggle('active',s.count>0)
  document.querySelector('aside').hidden=!panel

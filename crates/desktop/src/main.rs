@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod native;
+mod updates;
 use lux_core::{Policy, resolve, web_url};
 use lux_filter::Rules;
 use native::Services;
@@ -20,6 +21,7 @@ type Proxy = EventLoopProxy<Action>;
 enum Action {
     Command(String),
     Open(String),
+    Filters(String),
     Blocked,
     Refresh,
     Notice(String),
@@ -63,6 +65,7 @@ fn page(
     let view = WebViewBuilder::new_with_web_context(ctx)
         .with_theme(theme(dark))
         .with_visible(false)
+        .with_initialization_script(include_str!("youtube.js"))
         .with_bounds(bounds(window, 94., None))
         .with_navigation_handler(move |raw| {
             let allow = web_url(&raw).is_ok_and(|url| rules.allows(&url));
@@ -92,6 +95,7 @@ struct Browser {
     active: usize,
     services: Services,
     panel: bool,
+    filter_status: String,
     dark: bool,
     pref: PathBuf,
     ctx: WebContext,
@@ -126,7 +130,7 @@ impl Browser {
             })
             .collect::<wry::Result<Vec<_>>>()?;
         let state = json!({
-            "home":tab.home,"url":urls[self.active],"tabs":urls,"active":self.active,
+            "filters":self.filter_status,"home":tab.home,"url":urls[self.active],"tabs":urls,"active":self.active,
             "books":self.books.urls,"dark":self.dark,"panel":self.panel,
             "blocked":self.services.blocked.get(),"count":self.services.downloads.borrow().len(),
             "downloads":if self.panel {self.services.snapshot()} else {vec![]},
@@ -139,6 +143,7 @@ impl Browser {
     }
     fn handle(&mut self, w: &Window, action: Action) -> Outcome<()> {
         match action {
+            Action::Filters(status) => self.filter_status = status,
             Action::Open(raw) => {
                 let url = web_url(&raw)?;
                 if !self.services.rules.allows(&url) {
@@ -335,10 +340,11 @@ fn main() -> Outcome<()> {
             }
         })
         .build_as_child(&window)?;
+    let (network, filter_status) = updates::start(&root, events.create_proxy())?;
     let services = Services {
         rules,
         proxy: events.create_proxy(),
-        network: Rc::new(lux_filter::network::Network::bundled()),
+        network,
         blocked: Default::default(),
         downloads: Default::default(),
     };
@@ -352,6 +358,7 @@ fn main() -> Outcome<()> {
         active: 0,
         ctx,
         panel: false,
+        filter_status,
         pref,
         dark,
         books: Bookmarks::open(root.join("bookmarks.json"), events.create_proxy())?,
