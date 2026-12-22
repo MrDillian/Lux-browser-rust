@@ -100,8 +100,8 @@ See [the paired 10-minute stress test](verification/STRESS.md) for reproduction,
 ## Contributors
 
 - [MrDillian](https://github.com/MrDillian): project owner, direction and hands-on testing
-- ChatGPT (OpenAI): AI contributor, original versions of Lux
-- Claude (Anthropic): AI contributor, code review, reliability fixes and download review
+- [ChatGPT / Codex](https://github.com/codex) (OpenAI): AI contributor, original versions of Lux
+- [Claude](https://github.com/claude) (Anthropic): AI contributor, code review, reliability fixes and download review
 
 ## Licence
 
