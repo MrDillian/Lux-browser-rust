@@ -11,12 +11,75 @@ use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::core::{BOOL, Interface, PWSTR, w};
 use wry::{WebView, WebViewExtWindows};
 
+use std::collections::BTreeMap;
+
+type Removal = Box<dyn FnOnce() -> windows::core::Result<()>>;
+
+#[derive(Default)]
+pub struct Hooks {
+    closing: Rc<Cell<bool>>,
+    menu: Rc<Cell<Option<Removal>>>,
+    remove: Vec<Removal>,
+}
+fn remove_one(remove: Removal) {
+    if remove().is_err() {
+        eprintln!("Lux: WebView2 handler removal failed");
+    }
+}
+impl Drop for Hooks {
+    fn drop(&mut self) {
+        self.closing.set(true);
+        if let Some(remove) = self.menu.take() {
+            remove_one(remove)
+        }
+        while let Some(remove) = self.remove.pop() {
+            remove_one(remove)
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Transfers {
+    next: usize,
+    live: BTreeMap<usize, ICoreWebView2DownloadOperation>,
+    history: BTreeMap<usize, Value>,
+}
+impl Transfers {
+    pub fn len(&self) -> usize {
+        self.live.len() + self.history.len()
+    }
+    pub fn running(&self) -> bool {
+        !self.live.is_empty()
+    }
+    fn add(&mut self, d: ICoreWebView2DownloadOperation) {
+        self.live.insert(self.next, d);
+        self.next += 1;
+    }
+    fn archive(&mut self, id: usize, data: Value) {
+        self.history.insert(id, data);
+        while self.history.len() > 64 {
+            self.history.pop_first();
+        }
+    }
+}
+
+pub fn restrict(view: &WebView, toolbar: bool) -> Outcome<()> {
+    // SAFETY: settings belong to a live controller on the UI STA.
+    unsafe {
+        let settings = view.webview().Settings()?;
+        settings.SetAreHostObjectsAllowed(false)?;
+        settings.SetAreDevToolsEnabled(false)?;
+        settings.SetIsWebMessageEnabled(toolbar)?;
+    }
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct Services {
     pub rules: Rc<Rules>,
     pub network: Live,
     pub blocked: Rc<Cell<usize>>,
-    pub downloads: Rc<RefCell<Vec<ICoreWebView2DownloadOperation>>>,
+    pub downloads: Rc<RefCell<Transfers>>,
     pub proxy: Proxy,
 }
 
@@ -36,7 +99,10 @@ fn kind(ctx: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
 }
 
 impl Services {
-    pub fn attach(&self, view: &WebView) -> Outcome<()> {
+    pub fn attach(&self, view: &WebView) -> Outcome<Hooks> {
+        restrict(view, false)?;
+        let mut hooks = Hooks::default();
+        let current = hooks.menu.clone();
         let web = view.webview();
         let env = view.environment();
         let services = self.clone();
@@ -49,75 +115,111 @@ impl Services {
         // captures, never borrow stack data, and consume each COM string exactly once.
         unsafe {
             let menu = env.cast::<ICoreWebView2Environment9>()?;
-            web.cast::<ICoreWebView2_22>()?
-                .AddWebResourceRequestedFilterWithRequestSourceKinds(
+            let owner = web.cast::<ICoreWebView2_22>()?;
+            owner.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                w!("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            )?;
+
+            hooks.remove.push(Box::new(move || {
+                owner.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
                     w!("*"),
                     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
                     COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
-                )?;
+                )
+            }));
+            let closing = hooks.closing.clone();
             web.add_WebResourceRequested(
                 &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
+                    if closing.get() {
+                        return Ok(());
+                    }
                     let (Some(web), Some(args)) = (sender, args) else {
                         return Ok(());
                     };
-                    let request = args.Request()?;
-                    let mut raw = PWSTR::null();
-                    request.Uri(&mut raw)?;
-                    let target = take_pwstr(raw);
-                    let Ok(url) = url::Url::parse(&target) else {
-                        return Ok(());
-                    };
-                    if !matches!(url.scheme(), "http" | "https" | "ws" | "wss") {
-                        return Ok(());
-                    }
-                    let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER;
-                    args.ResourceContext(&mut ctx)?;
-                    let mut src = PWSTR::null();
-                    web.Source(&mut src)?;
-                    let source = take_pwstr(src);
-                    let mut m = PWSTR::null();
-                    request.Method(&mut m)?;
-                    let method = take_pwstr(m);
-                    let ty = if ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
-                        // WebView2 uses DOCUMENT for both navigation and iframes.
-                        // A previous page can still be the source during navigation.
-                        let mut dest = PWSTR::null();
-                        if request
-                            .Headers()?
-                            .GetHeader(w!("Sec-Fetch-Dest"), &mut dest)
-                            .is_ok()
-                            && matches!(take_pwstr(dest).as_str(), "iframe" | "frame")
-                        {
-                            "subdocument"
-                        } else {
-                            "document"
+                    let result = (|| -> windows::core::Result<()> {
+                        let request = args.Request()?;
+                        let mut raw = PWSTR::null();
+                        request.Uri(&mut raw)?;
+                        let target = take_pwstr(raw);
+                        let url = url::Url::parse(&target).map_err(|_| {
+                            windows::core::Error::from_hresult(windows::core::HRESULT(-2147024809))
+                        })?;
+                        if !matches!(url.scheme(), "http" | "https" | "ws" | "wss") {
+                            return Ok(());
                         }
-                    } else {
-                        kind(ctx)
-                    };
-                    if !services.rules.allows(&url)
-                        || services
-                            .network
-                            .read()
-                            .unwrap_or_else(|p| p.into_inner())
-                            .blocks(&target, &source, ty, &method)
-                    {
+                        let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER;
+                        args.ResourceContext(&mut ctx)?;
+                        let mut src = PWSTR::null();
+                        web.Source(&mut src)?;
+                        let source = take_pwstr(src);
+                        let mut m = PWSTR::null();
+                        request.Method(&mut m)?;
+                        let method = take_pwstr(m);
+                        let ty = if ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
+                            // WebView2 uses DOCUMENT for both navigation and iframes.
+                            // A previous page can still be the source during navigation.
+                            let mut dest = PWSTR::null();
+                            if request
+                                .Headers()?
+                                .GetHeader(w!("Sec-Fetch-Dest"), &mut dest)
+                                .is_ok()
+                                && matches!(take_pwstr(dest).as_str(), "iframe" | "frame")
+                            {
+                                "subdocument"
+                            } else {
+                                "document"
+                            }
+                        } else {
+                            kind(ctx)
+                        };
+                        if !services.rules.allows(&url)
+                            || services
+                                .network
+                                .read()
+                                .unwrap_or_else(|p| p.into_inner())
+                                .blocks(&target, &source, ty, &method)
+                        {
+                            let response = env.CreateWebResourceResponse(
+                                None,
+                                403,
+                                w!("Blocked by Lux"),
+                                w!("Cache-Control: no-store"),
+                            )?;
+                            args.SetResponse(&response)?;
+                            services.blocked.set(services.blocked.get() + 1);
+                            let _ = services.proxy.send_event(Action::Blocked);
+                        }
+                        Ok(())
+                    })();
+                    if result.is_err() {
+                        let _ = services.proxy.send_event(Action::Notice(
+                            "Network filter error. Request blocked where possible.".into(),
+                        ));
                         let response = env.CreateWebResourceResponse(
                             None,
-                            403,
-                            w!("Blocked by Lux"),
+                            503,
+                            w!("Filter unavailable"),
                             w!("Cache-Control: no-store"),
                         )?;
                         args.SetResponse(&response)?;
-                        services.blocked.set(services.blocked.get() + 1);
-                        let _ = services.proxy.send_event(Action::Blocked);
                     }
                     Ok(())
                 })),
                 &mut token,
             )?;
+            let owner = web.clone();
+            let registered = token;
+            hooks.remove.push(Box::new(move || {
+                owner.remove_WebResourceRequested(registered)
+            }));
+            let closing = hooks.closing.clone();
             web.add_NewWindowRequested(
                 &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+                    if closing.get() {
+                        return Ok(());
+                    }
                     if let Some(args) = args {
                         args.SetHandled(true)?;
                         let mut user = BOOL::default();
@@ -135,9 +237,22 @@ impl Services {
                 })),
                 &mut token,
             )?;
-            web.cast::<ICoreWebView2_11>()?.add_ContextMenuRequested(
+            let owner = web.clone();
+            let registered = token;
+            hooks.remove.push(Box::new(move || {
+                owner.remove_NewWindowRequested(registered)
+            }));
+            let closing = hooks.closing.clone();
+            let owner = web.cast::<ICoreWebView2_11>()?;
+            owner.add_ContextMenuRequested(
                 &ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+                    if closing.get() {
+                        return Ok(());
+                    }
                     let Some(args) = args else { return Ok(()) };
+                    if let Some(remove) = current.take() {
+                        remove_one(remove);
+                    }
                     let target = args.ContextMenuTarget()?;
                     let mut has = BOOL::default();
                     target.HasLinkUri(&mut has)?;
@@ -156,36 +271,71 @@ impl Services {
                         COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND,
                     )?;
                     let tx = context.clone();
+                    let mut selected = 0;
+                    let closed = closing.clone();
                     item.add_CustomItemSelected(
                         &CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
-                            let _ = tx.send_event(Action::Open(link.clone()));
+                            if !closed.get() {
+                                let _ = tx.send_event(Action::Open(link.clone()));
+                            }
                             Ok(())
                         })),
-                        &mut 0,
+                        &mut selected,
                     )?;
-                    args.MenuItems()?.InsertValueAtIndex(0, &item)
+                    let owner = item.clone();
+                    let remove: Removal =
+                        Box::new(move || owner.remove_CustomItemSelected(selected));
+                    if let Some(old) = current.replace(Some(remove)) {
+                        remove_one(old);
+                    }
+                    let result = args
+                        .MenuItems()
+                        .and_then(|items| items.InsertValueAtIndex(0, &item));
+                    if result.is_err()
+                        && let Some(remove) = current.take()
+                    {
+                        remove_one(remove)
+                    }
+                    result
                 })),
                 &mut token,
             )?;
-            web.cast::<ICoreWebView2_4>()?.add_DownloadStarting(
+
+            let registered = token;
+            hooks.remove.push(Box::new(move || {
+                owner.remove_ContextMenuRequested(registered)
+            }));
+            let closing = hooks.closing.clone();
+            let owner = web.cast::<ICoreWebView2_4>()?;
+            owner.add_DownloadStarting(
                 &DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                    if closing.get() {
+                        return Ok(());
+                    }
                     if let Some(args) = args {
                         // Leave destinations, prompts and file safety decisions to WebView2.
-                        downloads.borrow_mut().push(args.DownloadOperation()?);
+                        let operation = args.DownloadOperation()?;
+                        downloads.borrow_mut().add(operation);
                         let _ = notify.send_event(Action::Refresh);
                     }
                     Ok(())
                 })),
                 &mut token,
             )?;
+
+            let registered = token;
+            hooks
+                .remove
+                .push(Box::new(move || owner.remove_DownloadStarting(registered)));
         }
-        Ok(())
+        Ok(hooks)
     }
     pub fn control(&self, id: usize, op: &str) -> Outcome<()> {
         let item = self
             .downloads
             .borrow()
-            .get(id)
+            .live
+            .get(&id)
             .cloned()
             .ok_or("Download no longer available")?;
         // SAFETY: the retained operation and its controller share the UI thread.
@@ -200,15 +350,26 @@ impl Services {
         Ok(())
     }
     pub fn snapshot(&self) -> Vec<Value> {
-        self.downloads
-            .borrow()
-            .iter()
-            .enumerate()
-            .map(|(i, d)| {
-                details(d, i)
-                    .unwrap_or_else(|_| json!({"id":i,"name":"Download","status":"Unavailable"}))
-            })
-            .collect()
+        // Never hold a RefCell borrow during a potentially reentrant COM call.
+        let live = self.downloads.borrow().live.clone();
+        let mut rows = self.downloads.borrow().history.clone();
+        for (id, op) in live {
+            let item = details(&op, id)
+                .unwrap_or_else(|_| json!({"id":id,"name":"Download","status":"Unavailable"}));
+            if matches!(
+                item["status"].as_str(),
+                Some("Complete" | "Canceled" | "Stopped" | "Unavailable")
+            ) {
+                let removed = {
+                    let mut state = self.downloads.borrow_mut();
+                    state.archive(id, item.clone());
+                    state.live.remove(&id)
+                };
+                drop(removed);
+            }
+            rows.insert(id, item);
+        }
+        rows.into_values().collect()
     }
 }
 
@@ -243,5 +404,42 @@ fn details(d: &ICoreWebView2DownloadOperation, id: usize) -> windows::core::Resu
         _ if resume.as_bool() => "Interrupted",
         _ => "Stopped",
     };
+    let name = &name[..name.floor_char_boundary(512)];
+    let path = &path[..path.floor_char_boundary(4096)];
     Ok(json!({"id":id,"name":name,"path":path,"bytes":bytes,"total":total,"status":status}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rollback_in_reverse_order_even_after_failure() {
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let mut hooks = Hooks::default();
+        for i in 0..4 {
+            let log = log.clone();
+            let closed = hooks.closing.clone();
+            hooks.remove.push(Box::new(move || {
+                assert!(closed.get());
+                log.borrow_mut().push(i);
+                if i == 2 {
+                    return Err(windows::core::Error::from_hresult(windows::core::HRESULT(
+                        -1,
+                    )));
+                }
+                Ok(())
+            }));
+        }
+        drop(hooks);
+        assert_eq!(*log.borrow(), [3, 2, 1, 0]);
+    }
+    #[test]
+    fn bounded_history() {
+        let mut t = Transfers::default();
+        for id in 0..100 {
+            t.archive(id, json!(id));
+        }
+        assert_eq!(t.len(), 64);
+        assert_eq!(t.history.keys().next(), Some(&36));
+    }
 }

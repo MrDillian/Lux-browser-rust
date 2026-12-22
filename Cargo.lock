@@ -1351,8 +1351,9 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "lux"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
+ "getrandom",
  "lux-core",
  "lux-filter",
  "reqwest",
@@ -1368,7 +1369,7 @@ dependencies = [
 
 [[package]]
 name = "lux-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "thiserror 2.0.21",
  "url",
@@ -1376,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "lux-filter"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "adblock",
  "lux-core",

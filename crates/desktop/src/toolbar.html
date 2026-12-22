@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__LUX_NONCE__'; style-src 'nonce-__LUX_NONCE__'; frame-src 'none'; form-action 'none'; base-uri 'none'">
 <title>Lux</title>
-<style>
+<style nonce="__LUX_NONCE__">
+#prev svg{transform:rotate(180deg)}
+#defs{display:none}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 :root{color-scheme:dark;--base:#10111a;--surface:#191b29;--raised:#232636;--line:#ffffff19;--fg:#f4f4fc;--soft:#aab0c9;--accent:#b4adff;--glow:#6556c72e;--aura:#38528a25}
@@ -58,7 +60,7 @@ small,p{color:var(--soft);margin:7px 0;font-size:13px}
 progress{accent-color:var(--accent);width:100%;height:8px}
 .row span{margin-right:auto;font-size:13px;color:var(--soft)}
 </style>
-<svg style="display:none" aria-hidden="true"><defs>
+<svg id="defs" aria-hidden="true"><defs>
 <symbol id="sun" viewBox="-50 -50 100 100">
 <circle r="21"/>
 <g id="rays"><path d="M-5 -19L0 -49L5 -19Z M5 19L0 49L-5 19Z M-19 -5L-49 0L-19 5Z M19 5L49 0L19 -5Z"/></g>
@@ -71,7 +73,7 @@ progress{accent-color:var(--accent);width:100%;height:8px}
 </defs></svg>
 <header><svg class="sun" aria-label="Lux"><use href="#sun"/></svg><div id="tabs"></div><button id="add" title="New tab">+</button><span id="msg" role="status"></span></header>
 <nav>
-<button id="prev" title="Back" disabled><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
+<button id="prev" title="Back" disabled><svg ><use href="#arrow"/></svg></button>
 <button id="next" title="Forward" disabled><svg><use href="#arrow"/></svg></button>
 <button id="reload" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
 <button id="home" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3Z"/></svg></button>
@@ -88,8 +90,11 @@ progress{accent-color:var(--accent);width:100%;height:8px}
 <footer><svg><use href="#guard"/></svg><span id="protection">Ad and tracker blocking enabled</span></footer>
 </main>
 <aside hidden><div class="row"><h2>Downloads</h2><button id="done">Done</button></div><p>All tabs · This session</p><div id="items"></div></aside>
-<script>
-const $=id=>document.getElementById(id),send=s=>window.ipc.postMessage(s)
+<script nonce="__LUX_NONCE__">
+(()=>{
+const capability=document.currentScript.nonce
+let sequence=0
+const $=id=>document.getElementById(id),send=s=>window.ipc.postMessage(capability+':'+(++sequence)+':'+s)
 window.notice=s=>$('msg').textContent=s
 for(const [id,cmd] of Object.entries({prev:'back',next:'forward',reload:'reload',home:'home',theme:'theme',downloads:'downloads',done:'downloads',add:'new',star:'star'}))
  $(id).onclick=()=>{notice('');send(cmd)}
@@ -115,6 +120,8 @@ window.transfers=items=>{
  last=key
  const list=$('items')
  if(!items.length){list.replaceChildren(label('p','No downloads yet.'));return}
+ const retained=new Set(items.map(item=>'file'+item.id))
+ for(const row of [...list.children])if(!retained.has(row.id))row.remove()
  for(const d of items){
   let card=$('file'+d.id)
   if(!card){
@@ -135,13 +142,15 @@ window.transfers=items=>{
   row.firstChild.textContent=d.status+(d.bytes==null?'':' · '+size(d.bytes)+(d.total>0?' / '+size(d.total):''))
  }
 }
-setInterval(()=>{if(panel)send('poll')},500)
+let running=false
+window.pollResult=(live,items)=>{running=live;if(panel)transfers(items)}
+setInterval(()=>{if(running)send('poll')},500)
 window.showBlocked=n=>{
  $('count').textContent=n
  $('protection').textContent=n?n+(n===1?' request':' requests')+' blocked this session':'Ad and tracker blocking enabled'
 }
 window.render=s=>{
- currentURL=s.url;panel=s.panel
+ currentURL=s.url;panel=s.panel;running=s.running
  document.documentElement.classList.toggle('light',!s.dark)
  $('theme').title=s.dark?'Switch to light theme':'Switch to dark theme'
  $('theme').textContent=s.dark?'☀':'☾'
@@ -168,4 +177,5 @@ window.render=s=>{
  $('prev').disabled=!s.back;$('next').disabled=!s.forward;$('reload').disabled=s.home
 }
 send('ready')
+})()
 </script></html>

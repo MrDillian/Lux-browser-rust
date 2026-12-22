@@ -15,3 +15,4 @@ webview2-com = "0.39"
 windows = { version = "0.62", features = ["Win32_Foundation"] }
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "blocking"] }
 tempfile = "3"
+getrandom = { version = "0.4", features = ["std"] }

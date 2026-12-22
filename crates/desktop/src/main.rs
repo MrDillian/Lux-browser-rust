@@ -1,4 +1,6 @@
 #![windows_subsystem = "windows"]
+mod ipc;
+use ipc::Command;
 mod native;
 mod updates;
 use lux_core::{Policy, resolve, web_url};
@@ -19,7 +21,7 @@ type Outcome<T> = Result<T, Box<dyn Error>>;
 type Proxy = EventLoopProxy<Action>;
 #[derive(Debug)]
 enum Action {
-    Command(String),
+    Command(Command),
     Open(String),
     Filters(String),
     Blocked,
@@ -53,17 +55,13 @@ fn frame(dark: bool) -> tao::window::Theme {
         tao::window::Theme::Light
     }
 }
-fn page(
-    window: &Window,
-    ctx: &mut WebContext,
-    services: &Services,
-    dark: bool,
-) -> Outcome<WebView> {
+fn page(window: &Window, ctx: &mut WebContext, services: &Services, dark: bool) -> Outcome<Page> {
     let proxy = services.proxy.clone();
     let nav = proxy.clone();
     let rules = services.rules.clone();
     let view = WebViewBuilder::new_with_web_context(ctx)
         .with_theme(theme(dark))
+        .with_devtools(false)
         .with_visible(false)
         .with_initialization_script(include_str!("youtube.js"))
         .with_bounds(bounds(window, 94., None))
@@ -78,20 +76,24 @@ fn page(
             let _ = proxy.send_event(Action::Refresh);
         })
         .build_as_child(window)?;
-    services.attach(&view)?;
-    Ok(view)
+    let hooks = services.attach(&view)?;
+    Ok(Page {
+        _hooks: hooks,
+        view,
+    })
 }
 
 mod bookmarks;
 use bookmarks::Bookmarks;
 
-struct Tab {
+// Fields drop in declaration order. Remove handlers before Wry closes the controller.
+struct Page {
+    _hooks: native::Hooks,
     view: WebView,
-    home: bool,
 }
 struct Browser {
     toolbar: WebView,
-    tabs: Vec<Tab>,
+    tabs: Vec<Option<Page>>,
     active: usize,
     services: Services,
     panel: bool,
@@ -105,158 +107,169 @@ struct Browser {
 
 impl Browser {
     fn layout(&self, w: &Window) -> Outcome<()> {
-        let home = self.tabs[self.active].home || self.panel;
-        for (i, t) in self.tabs.iter().enumerate() {
-            t.view.set_visible(i == self.active && !home)?;
+        let full = self.tabs[self.active].is_none() || self.panel;
+        for (i, page) in self.tabs.iter().enumerate() {
+            if let Some(page) = page {
+                page.view.set_visible(i == self.active && !full)?;
+                if i == self.active {
+                    page.view.set_bounds(bounds(w, 94., None))?;
+                }
+            }
         }
         self.toolbar
-            .set_bounds(bounds(w, 0., (!home).then_some(94.)))?;
-        self.tabs[self.active]
-            .view
-            .set_bounds(bounds(w, 94., None))?;
+            .set_bounds(bounds(w, 0., (!full).then_some(94.)))?;
+        Ok(())
+    }
+    fn script(&self, source: &str) -> Outcome<()> {
+        if self.toolbar.url()? == "about:blank" {
+            self.toolbar.evaluate_script(source)?;
+        }
         Ok(())
     }
     fn update(&self) -> Outcome<()> {
-        let tab = &self.tabs[self.active];
+        let current = self.tabs[self.active].as_ref();
         let urls = self
             .tabs
             .iter()
             .map(|t| {
-                if t.home {
-                    Ok(String::new())
-                } else {
-                    t.view.url()
-                }
+                t.as_ref()
+                    .map_or_else(|| Ok(String::new()), |p| p.view.url())
             })
             .collect::<wry::Result<Vec<_>>>()?;
+        let (back, forward) = match current {
+            Some(p) => (p.view.can_go_back()?, p.view.can_go_forward()?),
+            None => (false, false),
+        };
+        let downloads = if self.panel {
+            self.services.snapshot()
+        } else {
+            vec![]
+        };
         let state = json!({
-            "filters":self.filter_status,"home":tab.home,"url":urls[self.active],"tabs":urls,"active":self.active,
+            "filters":self.filter_status,"home":current.is_none(),"url":urls[self.active],"tabs":urls,"active":self.active,
             "books":self.books.urls,"dark":self.dark,"panel":self.panel,
             "blocked":self.services.blocked.get(),"count":self.services.downloads.borrow().len(),
-            "downloads":if self.panel {self.services.snapshot()} else {vec![]},
-            "back": !tab.home && tab.view.can_go_back()?,
-            "forward": !tab.home && tab.view.can_go_forward()?
+            "running":self.services.downloads.borrow().running(),"downloads":downloads,
+            "back":back,"forward":forward
         });
-        self.toolbar
-            .evaluate_script(&format!("window.render?.({state})"))?;
-        Ok(())
+        self.script(&format!("window.render?.({state})"))
     }
     fn handle(&mut self, w: &Window, action: Action) -> Outcome<()> {
-        match action {
-            Action::Filters(status) => self.filter_status = status,
+        use Command::*;
+        let cmd = match action {
+            Action::Filters(status) => {
+                self.filter_status = status;
+                return self.update();
+            }
             Action::Open(raw) => {
                 let url = web_url(&raw)?;
                 if !self.services.rules.allows(&url) {
                     return Err("Blocked by your domain rules".into());
                 }
-                let view = page(w, &mut self.ctx, &self.services, self.dark)?;
-                view.load_url(url.as_str())?;
-                self.tabs.push(Tab { view, home: false });
+                let content = page(w, &mut self.ctx, &self.services, self.dark)?;
+                content.view.load_url(url.as_str())?;
+                self.tabs.push(Some(content));
                 self.active = self.tabs.len() - 1;
                 self.panel = false;
                 self.layout(w)?;
+                return self.update();
             }
-            Action::Command(cmd) => {
-                if self.panel
-                    && matches!(
-                        cmd.split_whitespace().next(),
-                        Some(
-                            "select"
-                                | "new"
-                                | "home"
-                                | "go"
-                                | "close"
-                                | "back"
-                                | "forward"
-                                | "reload"
-                        )
-                    )
-                {
-                    self.panel = false;
-                    self.layout(w)?;
-                }
-                let tab = &mut self.tabs[self.active];
-                match cmd.as_str() {
-                    "downloads" => {
-                        self.panel = !self.panel;
-                        self.layout(w)?;
-                    }
-                    "poll" => {
-                        if self.panel {
-                            self.toolbar.evaluate_script(&format!(
-                                "window.transfers?.({})",
-                                json!(self.services.snapshot())
-                            ))?;
-                        }
-                        return Ok(());
-                    }
-                    "theme" => {
-                        let dark = !self.dark;
-                        std::fs::write(&self.pref, if dark { "dark" } else { "light" })?;
-                        self.dark = dark;
-                        w.set_theme(Some(frame(dark)));
-                        self.toolbar.set_theme(theme(dark))?;
-                        for t in &self.tabs {
-                            t.view.set_theme(theme(dark))?;
-                        }
-                    }
-                    "back" => tab.view.go_back()?,
-                    "forward" => tab.view.go_forward()?,
-                    "reload" => tab.view.reload()?,
-                    "home" => {
-                        tab.home = true;
-                        self.layout(w)?;
-                    }
-                    "new" => {
-                        let view = page(w, &mut self.ctx, &self.services, self.dark)?;
-                        self.tabs.push(Tab { view, home: true });
-                        self.active = self.tabs.len() - 1;
-                        self.layout(w)?;
-                    }
-                    "star" if !tab.home => self.books.toggle(web_url(&tab.view.url()?)?.into())?,
-                    _ => {
-                        if let Some(raw) = cmd.strip_prefix("go ") {
-                            let url = resolve(raw)?;
-                            if !self.services.rules.allows(&url) {
-                                return Err("Blocked by your domain rules".into());
-                            }
-                            tab.view.load_url(url.as_str())?;
-                            tab.home = false;
-                            self.layout(w)?;
-                            self.tabs[self.active].view.focus()?;
-                        } else if let Some((kind, idx)) = cmd.split_once(' ') {
-                            let i = idx.parse::<usize>()?;
-                            if matches!(kind, "pause" | "resume" | "cancel") {
-                                self.services.control(i, kind)?;
-                                return self.update();
-                            }
-                            if i >= self.tabs.len() {
-                                return Ok(());
-                            }
-                            match kind {
-                                "select" => self.active = i,
-                                "close" if self.tabs.len() > 1 => {
-                                    self.tabs.remove(i);
-                                    if i < self.active || self.active == self.tabs.len() {
-                                        self.active -= 1;
-                                    }
-                                }
-                                _ => return Ok(()),
-                            }
-                            self.layout(w)?;
-                        }
-                    }
-                }
-            }
+            Action::Command(cmd) => cmd,
             Action::Blocked => {
-                self.toolbar.evaluate_script(&format!(
+                return self.script(&format!(
                     "window.showBlocked?.({})",
                     self.services.blocked.get()
-                ))?;
-                return Ok(());
+                ));
             }
-            Action::Refresh => {}
+            Action::Refresh => return self.update(),
             Action::Notice(msg) => return Err(msg.into()),
+        };
+        if self.panel
+            && matches!(
+                cmd,
+                Select(_) | New | Home | Go(_) | Close(_) | Back | Forward | Reload
+            )
+        {
+            self.panel = false;
+            self.layout(w)?;
+        }
+        match cmd {
+            Ready => {}
+            Downloads => {
+                self.panel = !self.panel;
+                self.layout(w)?;
+            }
+            Poll => {
+                let rows = self.services.snapshot();
+                let running = self.services.downloads.borrow().running();
+                let rows = if self.panel { rows } else { vec![] };
+                return self.script(&format!("window.pollResult?.({running},{})", json!(rows)));
+            }
+            Theme => {
+                let dark = !self.dark;
+                std::fs::write(&self.pref, if dark { "dark" } else { "light" })?;
+                self.dark = dark;
+                w.set_theme(Some(frame(dark)));
+                self.toolbar.set_theme(theme(dark))?;
+                for t in self.tabs.iter().flatten() {
+                    t.view.set_theme(theme(dark))?;
+                }
+            }
+            Back | Forward | Reload | Star => {
+                if let Some(tab) = &self.tabs[self.active] {
+                    match cmd {
+                        Back => tab.view.go_back()?,
+                        Forward => tab.view.go_forward()?,
+                        Reload => tab.view.reload()?,
+                        Star => self.books.toggle(web_url(&tab.view.url()?)?.into())?,
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            Home => {
+                self.tabs[self.active] = None;
+                self.layout(w)?;
+            }
+            New => {
+                self.tabs.push(None);
+                self.active = self.tabs.len() - 1;
+                self.layout(w)?;
+            }
+            Go(raw) => {
+                let url = resolve(&raw)?;
+                if !self.services.rules.allows(&url) {
+                    return Err("Blocked by your domain rules".into());
+                }
+                if let Some(tab) = &self.tabs[self.active] {
+                    tab.view.load_url(url.as_str())?;
+                } else {
+                    let content = page(w, &mut self.ctx, &self.services, self.dark)?;
+                    content.view.load_url(url.as_str())?;
+                    self.tabs[self.active] = Some(content);
+                }
+                self.layout(w)?;
+                if let Some(tab) = &self.tabs[self.active] {
+                    tab.view.focus()?;
+                }
+            }
+            Pause(id) => self.services.control(id, "pause")?,
+            Resume(id) => self.services.control(id, "resume")?,
+            Cancel(id) => self.services.control(id, "cancel")?,
+            Select(i) => {
+                if i < self.tabs.len() {
+                    self.active = i;
+                    self.layout(w)?;
+                }
+            }
+            Close(i) => {
+                if i < self.tabs.len() && self.tabs.len() > 1 {
+                    self.tabs.remove(i);
+                    if i < self.active || self.active == self.tabs.len() {
+                        self.active -= 1;
+                    }
+                    self.layout(w)?;
+                }
+            }
         }
         self.update()
     }
@@ -312,11 +325,13 @@ fn main() -> Outcome<()> {
         .with_inner_size(LogicalSize::new(1200., 800.))
         .with_min_inner_size(LogicalSize::new(620., 420.))
         .build(&events)?;
-    let mut ctx = WebContext::new(Some(root.join("Web")));
+    let ctx = WebContext::new(Some(root.join("Web")));
     let mut ui = WebContext::new(Some(root.join("Toolbar")));
     let tx = events.create_proxy();
+    let gate = ipc::Gate::new()?;
     let toolbar = WebViewBuilder::new_with_web_context(&mut ui)
-        .with_html(include_str!("toolbar.html"))
+        .with_html(gate.html())
+        .with_download_started_handler(|_, _| false)
         .with_bounds(bounds(&window, 0., None))
         .with_theme(theme(dark))
         .with_background_color((15, 17, 25, 255))
@@ -332,14 +347,17 @@ fn main() -> Outcome<()> {
         })
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_ipc_handler(move |req| {
-            let cmd = req.into_body();
-            let ready = cmd == "ready";
+            let Some(cmd) = gate.accept(&req.uri().to_string(), req.body()) else {
+                return;
+            };
+            let ready = cmd == Command::Ready;
             let _ = tx.send_event(Action::Command(cmd));
             if ready && let Some(message) = &warning {
                 let _ = tx.send_event(Action::Notice(message.clone()));
             }
         })
         .build_as_child(&window)?;
+    native::restrict(&toolbar, true)?;
     let (network, filter_status) = updates::start(&root, events.create_proxy())?;
     let services = Services {
         rules,
@@ -348,13 +366,10 @@ fn main() -> Outcome<()> {
         blocked: Default::default(),
         downloads: Default::default(),
     };
-    let content = page(&window, &mut ctx, &services, dark)?;
+
     let mut browser = Browser {
         toolbar,
-        tabs: vec![Tab {
-            view: content,
-            home: true,
-        }],
+        tabs: vec![None],
         active: 0,
         ctx,
         panel: false,
@@ -370,7 +385,7 @@ fn main() -> Outcome<()> {
         browser
             .services
             .proxy
-            .send_event(Action::Command(format!("go {url}")))?;
+            .send_event(Action::Command(Command::Go(url.into())))?;
     }
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
@@ -379,6 +394,7 @@ fn main() -> Outcome<()> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                browser.tabs.clear();
                 browser.books.finish();
                 *flow = ControlFlow::Exit;
                 return;
@@ -391,9 +407,7 @@ fn main() -> Outcome<()> {
             _ => return,
         };
         if let Err(e) = result {
-            let _ = browser
-                .toolbar
-                .evaluate_script(&format!("window.notice?.({})", json!(e.to_string())));
+            let _ = browser.script(&format!("window.notice?.({})", json!(e.to_string())));
         }
     })
 }
