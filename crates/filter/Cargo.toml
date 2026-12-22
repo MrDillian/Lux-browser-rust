@@ -6,3 +6,4 @@ edition.workspace = true
 [dependencies]
 url.workspace = true
 lux-core.workspace = true
+adblock = "0.14"

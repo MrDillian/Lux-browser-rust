@@ -1,4 +1,5 @@
 //! Whole-host rules. The most specific domain wins.
+pub mod network;
 use lux_core::Policy;
 use std::collections::HashMap;
 use url::{Host, Url};

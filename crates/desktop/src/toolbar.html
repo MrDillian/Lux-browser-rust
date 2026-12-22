@@ -1,54 +1,154 @@
-<!doctype html><html lang="en"><meta charset="utf-8">
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Lux</title>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#16392f;background:#f6f7f1;font:14px 'Segoe UI';overflow:hidden}header,nav,form,section{display:flex;align-items:center;gap:6px}header{height:42px;padding:0 16px;background:#dfe9df}b{letter-spacing:-1px;font-size:21px;margin-right:15px}nav{height:52px;padding:7px 12px;border-bottom:1px solid #d5ded6}
-button,input{font:inherit;color:inherit;border:0;outline-color:#349679;background:transparent}button{cursor:pointer;border-radius:9px;padding:6px 10px;font-size:17px}button:hover{background:#dce7dc}button:disabled{opacity:.35;cursor:default}
-form{flex:1;background:white;border-radius:22px;border:1px solid #d9e3da;padding:0 8px 0 16px}form:focus-within{border-color:#3e8874;box-shadow:0 0 0 2px #43977f28}input{width:100%;outline:0;min-width:0}
-main{text-align:center;padding:clamp(35px,15vh,170px) 20px;height:calc(100vh - 94px);background:radial-gradient(ellipse at 50% 140%,#b1d5bc,transparent 65%),radial-gradient(ellipse at 100% 30%,#f6edd3,transparent 54%)}
-h1{font:600 80px/1 'Segoe UI';letter-spacing:-6px;margin:12px auto 34px}main form{max-width:570px;padding:7px 8px 7px 22px;margin:auto;font-size:17px;border-radius:32px;box-shadow:0 12px 30px #17372b0d}main form button{background:#195442;color:white;border-radius:50%;width:40px;height:40px;flex-shrink:0}main form button:hover{background:#28725d}section{justify-content:center;gap:14px;margin:26px auto;flex-wrap:wrap}section button{font-size:14px;background:#ffffff9c;padding:12px 20px;border:1px solid #16392f14}
-#msg{color:#943b20;margin-left:auto;font-size:13px}svg{vertical-align:middle}
-
-#tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin}
-.tab{display:flex;align-items:center;border-radius:10px;background:#ffffff48}
-.tab.current{background:#f6f7f1}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--base:#10111a;--surface:#191b29;--raised:#232636;--line:#ffffff19;--fg:#f4f4fc;--soft:#aab0c9;--accent:#b4adff;--glow:#6556c72e;--aura:#38528a25}
+:root.light{color-scheme:light;--base:#edf0fa;--surface:#f9faff;--raised:#fff;--line:#2c325321;--fg:#24243e;--soft:#646b87;--accent:#554ba6;--glow:#a99ce24d;--aura:#9cd8f740}
+body{margin:0;color:var(--fg);background:var(--base);font:14px 'Segoe UI',sans-serif;overflow:hidden}
+header,nav,form,section,.row,.tab,#tabs,.brand,footer{display:flex;align-items:center;gap:6px}
+header{height:42px;padding:0 12px;gap:10px}
+nav{height:52px;padding:7px 12px;background:var(--surface);border-bottom:1px solid var(--line);gap:4px}
+button,input{font:inherit;color:inherit;border:0;outline-color:var(--accent);background:transparent}
+button{cursor:pointer;border-radius:9px;padding:7px 10px;font-size:16px;flex-shrink:0}
+button:hover{background:var(--raised);color:var(--accent)}
+button:disabled{opacity:.35;cursor:default}
+form{flex:1;background:var(--base);border-radius:24px;border:1px solid var(--line);padding:0 5px 0 16px;min-width:60px}
+form:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+input{width:100%;outline:0;min-width:0}
+input::placeholder{color:var(--soft)}
+svg{vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
+#tabs{overflow-x:auto;scrollbar-width:thin}
+.tab{border-radius:9px;background:var(--surface);color:var(--soft);gap:0}
+.tab.current{background:var(--raised);color:var(--fg)}
 .tab button{font-size:13px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;max-width:175px}
-.tab button:hover,#add:hover{background:#c9dbcd}
-#msg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:36%}
-#books{max-height:150px;overflow:auto;max-width:760px}
+.tab button:first-child{padding-inline:17px}
+.tab button:hover,#add:hover{background:var(--line)}
+#msg{color:var(--accent);margin-left:auto;max-width:34%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+#shield{font-size:12px;color:var(--accent);white-space:nowrap}
+#downloads{position:relative}
+#downloads.active::after{content:'';position:absolute;right:4px;top:3px;background:var(--accent);width:6px;height:6px;border-radius:50%}
+main,aside{height:calc(100vh - 94px);overflow:auto;background:radial-gradient(ellipse at 50% 37%,var(--glow),transparent 60%),radial-gradient(ellipse at 0 100%,var(--aura),transparent 55%)}
+main{text-align:center;padding:clamp(24px,calc(31vh - 110px),220px) 25px 56px}
+.brand{justify-content:center;gap:18px;margin:0 auto 34px}
+h1{font-size:72px;line-height:1;font-weight:600;letter-spacing:-5px;margin:0 6px 6px 0}
+.sun{color:white;fill:currentColor;stroke:none;width:26px;height:26px;filter:drop-shadow(0 0 9px #b7adff65)}
+.brand svg{height:86px;width:86px;filter:drop-shadow(0 0 25px #c5bfff55)}
+.light .sun{background:#6254ae;border-radius:50%;padding:3px}
+.light .brand svg{padding:9px}
+main form{max-width:618px;padding:8px 9px 8px 22px;margin:auto;font-size:17px;border-radius:32px;background:var(--surface);box-shadow:0 16px 54px #05061929;gap:14px}
+main form>svg{color:var(--soft);flex-shrink:0}
+main form button{background:#bcb5ff;color:#17152d;border-radius:50%;width:40px;height:40px}
+main form button:hover{background:#d8d3ff;color:#17152d}
+section{justify-content:center;gap:12px;margin:26px auto;flex-wrap:wrap}
+section button,.row button{font-size:14px;background:var(--surface);padding:11px 18px;border:1px solid var(--line)}
+section button:hover,.row button:hover{background:var(--raised)}
+#books{max-width:710px}
 #books button{max-width:220px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-main{overflow:auto}
+footer{justify-content:center;gap:8px;color:var(--soft);font-size:13px}
+footer svg{color:var(--accent)}
+aside{padding:32px max(24px,calc(50vw - 380px))}
+h2{font-size:28px;letter-spacing:-1px;margin:8px auto 8px 0}
+article{border-top:1px solid var(--line);padding:18px 0}
+strong,small{overflow-wrap:anywhere;display:block}
+small,p{color:var(--soft);margin:7px 0;font-size:13px}
+progress{accent-color:var(--accent);width:100%;height:8px}
+.row span{margin-right:auto;font-size:13px;color:var(--soft)}
 </style>
-<header><b>Lux</b><div id="tabs"></div><button id="add" title="New tab">+</button><span id="msg" role="status"></span></header>
-<nav><button id="prev" title="Back" disabled>←</button><button id="next" title="Forward" disabled>→</button><button id="reload" title="Reload">↻</button><button id="home" title="Home">⌂</button>
-<form><input aria-label="Address" id="addr" placeholder="Search or enter an address" spellcheck="false"><button title="Go">→</button></form><button id="star" title="Toggle bookmark">&#9734;</button></nav>
-<main><svg width="84" height="66" viewBox="0 0 84 66" aria-hidden="true"><circle cx="55" cy="21" r="17" fill="#ecaa42"/><path d="M29 4L4 57Q42 72 80 38L34 44L45 19Z" fill="#1d5b48"/></svg><h1>Lux</h1>
-<form><input aria-label="Search" placeholder="Search DuckDuckGo or enter a URL" autofocus><button title="Search">→</button></form>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="sun" viewBox="-50 -50 100 100">
+<circle r="21"/>
+<g id="rays"><path d="M-5 -19L0 -49L5 -19Z M5 19L0 49L-5 19Z M-19 -5L-49 0L-19 5Z M19 5L49 0L19 -5Z"/></g>
+<use href="#rays" transform="rotate(45) scale(.92)"/>
+<use href="#rays" transform="rotate(22.5) scale(.73  .74)"/>
+<use href="#rays" transform="rotate(67.5) scale(.73 .74)"/>
+</symbol>
+<symbol id="guard" viewBox="0 0 24 24"><path d="M12 2l9 4v5q0 7-9 11Q3 18 3 11V6Z M8 12l3 3 5-6"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+</defs></svg>
+<header><svg class="sun" aria-label="Lux"><use href="#sun"/></svg><div id="tabs"></div><button id="add" title="New tab">+</button><span id="msg" role="status"></span></header>
+<nav>
+<button id="prev" title="Back" disabled><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
+<button id="next" title="Forward" disabled><svg><use href="#arrow"/></svg></button>
+<button id="reload" title="Reload"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0 0 5M20 4v6h-6"/></svg></button>
+<button id="home" title="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3Z"/></svg></button>
+<form><input aria-label="Address" id="addr" placeholder="Search or enter an address" spellcheck="false"><span id="shield" title="Requests blocked this session"><svg><use href="#guard"/></svg> <span id="count">0</span></span><button title="Go"><svg><use href="#arrow"/></svg></button></form>
+<button id="star" title="Toggle bookmark">☆</button>
+<button id="downloads" title="Downloads"><svg viewBox="0 0 24 24"><path d="M12 3v12M6 9l6 6 6-6M3 16v5h18v-5"/></svg></button>
+<button id="theme" title="Switch to light theme">☀</button>
+</nav>
+<main>
+<div class="brand"><svg class="sun"><use href="#sun"/></svg><h1>Lux</h1></div>
+<form><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg><input aria-label="Search" placeholder="Search DuckDuckGo or enter a URL" autofocus><button title="Search"><svg><use href="#arrow"/></svg></button></form>
 <section><button data-url="wikipedia.org">Wikipedia</button><button data-url="github.com">GitHub</button><button data-url="rust-lang.org">Rust</button></section>
-<section id="books"></section></main>
+<section id="books"></section>
+<footer><svg><use href="#guard"/></svg><span id="protection">Ad and tracker blocking enabled</span></footer>
+</main>
+<aside hidden><div class="row"><h2>Downloads</h2><button id="done">Done</button></div><p>All tabs · This session</p><div id="items"></div></aside>
 <script>
 const $=id=>document.getElementById(id),send=s=>window.ipc.postMessage(s)
 window.notice=s=>$('msg').textContent=s
-for(const [id,cmd] of Object.entries({prev:'back',next:'forward',reload:'reload',home:'home'}))$(id).onclick=()=>send(cmd)
+for(const [id,cmd] of Object.entries({prev:'back',next:'forward',reload:'reload',home:'home',theme:'theme',downloads:'downloads',done:'downloads',add:'new',star:'star'}))
+ $(id).onclick=()=>{notice('');send(cmd)}
 for(const f of document.forms)f.onsubmit=e=>{e.preventDefault();notice('');const v=f.elements[0],raw=v.value;v.blur();send('go '+raw)}
 for(const el of document.querySelectorAll('[data-url]'))el.onclick=()=>send('go '+el.dataset.url)
 $('addr').onfocus=e=>e.target.select()
-
-$('add').onclick=()=>send('new')
-$('star').onclick=()=>send('star')
 function button(text,cmd,title){
  const b=document.createElement('button')
  b.textContent=text;b.title=title;b.onclick=()=>{notice('');send(cmd)}
  return b
 }
-let currentURL=''
+let currentURL='',panel=false,last=''
 $('addr').onblur=()=>{$('addr').value=currentURL}
 document.addEventListener('keydown',e=>{
  if(e.ctrlKey&&e.key==='l'){e.preventDefault();$('addr').focus();$('addr').select()}
- if(e.key==='Escape')$('addr').blur()
+ if(e.key==='Escape'){if(panel)send('downloads');$('addr').blur()}
 })
+const size=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB'
+function label(tag,text){const el=document.createElement(tag);el.textContent=text;return el}
+window.transfers=items=>{
+ const key=JSON.stringify(items)
+ if(key===last)return
+ last=key
+ const list=$('items')
+ if(!items.length){list.replaceChildren(label('p','No downloads yet.'));return}
+ for(const d of items){
+  let card=$('file'+d.id)
+  if(!card){
+   card=document.createElement('article');card.id='file'+d.id
+   card.append(label('strong',d.name),label('small',d.path),document.createElement('progress'),label('div',''))
+   card.lastChild.className='row'
+   list.prepend(card)
+  }
+  const [name,path,bar,row]=card.children
+  name.textContent=d.name;path.textContent=d.path||''
+  bar.hidden=d.status!=='Downloading'&&d.status!=='Paused'
+  if(d.total>0){bar.max=d.total;bar.value=d.bytes}
+  if(row.dataset.state!==d.status){
+   row.dataset.state=d.status;row.replaceChildren(label('span',''))
+   const ops=d.status==='Downloading'?['Pause','Cancel']:['Paused','Interrupted'].includes(d.status)?['Resume','Cancel']:[]
+   for(const op of ops)row.append(button(op,op.toLowerCase()+' '+d.id,op+' '+d.name))
+  }
+  row.firstChild.textContent=d.status+(d.bytes==null?'':' · '+size(d.bytes)+(d.total>0?' / '+size(d.total):''))
+ }
+}
+setInterval(()=>{if(panel)send('poll')},500)
+window.showBlocked=n=>{
+ $('count').textContent=n
+ $('protection').textContent=n?n+(n===1?' request':' requests')+' blocked this session':'Ad and tracker blocking enabled'
+}
 window.render=s=>{
- currentURL=s.url
+ currentURL=s.url;panel=s.panel
+ document.documentElement.classList.toggle('light',!s.dark)
+ $('theme').title=s.dark?'Switch to light theme':'Switch to dark theme'
+ $('theme').textContent=s.dark?'☀':'☾'
+ showBlocked(s.blocked)
+ $('downloads').classList.toggle('active',s.count>0)
+ document.querySelector('aside').hidden=!panel
+ if(panel)transfers(s.downloads)
  $('star').disabled=s.home
  $('star').textContent=s.books.includes(s.url)?'★':'☆'
  const name=u=>{try{return new URL(u).hostname||'Loading'}catch{return 'New tab'}}
@@ -61,8 +161,7 @@ window.render=s=>{
  }))
  document.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'})
  $('books').replaceChildren(...s.books.map(u=>button('★ '+name(u),'go '+u,u)))
-
- document.querySelector('main').hidden=!s.home
+ document.querySelector('main').hidden=!s.home||panel
  if(document.activeElement!==$('addr'))$('addr').value=s.url
  $('prev').disabled=!s.back;$('next').disabled=!s.forward;$('reload').disabled=s.home
 }
