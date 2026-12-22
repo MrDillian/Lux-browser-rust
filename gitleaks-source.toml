@@ -1,0 +1,7 @@
+# Worktree only. Keep the Git history scan independent of this exclusion.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Generated Cargo artifacts, local tools and isolated test profiles at the repository root"
+paths = ['''^(\.[/\\])?target[/\\]''']
