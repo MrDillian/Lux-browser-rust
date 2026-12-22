@@ -1,0 +1,8 @@
+[package]
+name = "lux-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+url.workspace = true
+thiserror.workspace = true

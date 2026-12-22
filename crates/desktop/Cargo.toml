@@ -1,0 +1,13 @@
+[package]
+name = "lux"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+url.workspace = true
+lux-core.workspace = true
+lux-filter.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+wry = "0.58"
+tao = "0.38"

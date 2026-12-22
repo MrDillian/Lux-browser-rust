@@ -1,0 +1,8 @@
+[package]
+name = "lux-filter"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+url.workspace = true
+lux-core.workspace = true
