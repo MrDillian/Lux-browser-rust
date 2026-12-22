@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Lux</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#16392f;background:#f6f7f1;font:14px 'Segoe UI';overflow:hidden}header,nav,form,section{display:flex;align-items:center;gap:6px}header{height:42px;padding:0 16px;background:#dfe9df}b{letter-spacing:-1px;font-size:21px;margin-right:15px}nav{height:52px;padding:7px 12px;border-bottom:1px solid #d5ded6}
+button,input{font:inherit;color:inherit;border:0;outline-color:#349679;background:transparent}button{cursor:pointer;border-radius:9px;padding:6px 10px;font-size:17px}button:hover{background:#dce7dc}button:disabled{opacity:.35;cursor:default}
+form{flex:1;background:white;border-radius:22px;border:1px solid #d9e3da;padding:0 8px 0 16px}form:focus-within{border-color:#3e8874;box-shadow:0 0 0 2px #43977f28}input{width:100%;outline:0;min-width:0}
+main{text-align:center;padding:clamp(35px,15vh,170px) 20px;height:calc(100vh - 94px);background:radial-gradient(ellipse at 50% 140%,#b1d5bc,transparent 65%),radial-gradient(ellipse at 100% 30%,#f6edd3,transparent 54%)}
+h1{font:600 80px/1 'Segoe UI';letter-spacing:-6px;margin:12px auto 34px}main form{max-width:570px;padding:7px 8px 7px 22px;margin:auto;font-size:17px;border-radius:32px;box-shadow:0 12px 30px #17372b0d}main form button{background:#195442;color:white;border-radius:50%;width:40px;height:40px;flex-shrink:0}main form button:hover{background:#28725d}section{justify-content:center;gap:14px;margin:26px auto;flex-wrap:wrap}section button{font-size:14px;background:#ffffff9c;padding:12px 20px;border:1px solid #16392f14}
+#msg{color:#943b20;margin-left:auto;font-size:13px}svg{vertical-align:middle}
+</style>
+<header><b>Lux</b><span id="msg" role="status"></span></header>
+<nav><button id="prev" title="Back" disabled>←</button><button id="next" title="Forward" disabled>→</button><button id="reload" title="Reload">↻</button><button id="home" title="Home">⌂</button>
+<form><input aria-label="Address" id="addr" placeholder="Search or enter an address" spellcheck="false"><button title="Go">→</button></form></nav>
+<main><svg width="84" height="66" viewBox="0 0 84 66" aria-hidden="true"><circle cx="55" cy="21" r="17" fill="#ecaa42"/><path d="M29 4L4 57Q42 72 80 38L34 44L45 19Z" fill="#1d5b48"/></svg><h1>Lux</h1>
+<form><input aria-label="Search" placeholder="Search DuckDuckGo or enter a URL" autofocus><button title="Search">→</button></form>
+<section><button data-url="wikipedia.org">Wikipedia</button><button data-url="github.com">GitHub</button><button data-url="rust-lang.org">Rust</button></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),send=s=>window.ipc.postMessage(s)
+window.notice=s=>$('msg').textContent=s
+for(const [id,cmd] of Object.entries({prev:'back',next:'forward',reload:'reload',home:'home'}))$(id).onclick=()=>send(cmd)
+for(const f of document.forms)f.onsubmit=e=>{e.preventDefault();notice('');const v=f.elements[0];v.blur();send('go '+v.value)}
+for(const el of document.querySelectorAll('[data-url]'))el.onclick=()=>send('go '+el.dataset.url)
+$('addr').onfocus=e=>e.target.select()
+window.render=s=>{
+ document.querySelector('main').hidden=!s.home
+ if(document.activeElement!==$('addr'))$('addr').value=s.url
+ $('prev').disabled=!s.back;$('next').disabled=!s.forward;$('reload').disabled=s.home
+}
+send('ready')
+</script></html>
