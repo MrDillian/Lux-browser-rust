@@ -134,12 +134,13 @@ window.transfers=items=>{
   name.textContent=d.name;path.textContent=d.path||''
   bar.hidden=d.status!=='Downloading'&&d.status!=='Paused'
   if(d.total>0){bar.max=d.total;bar.value=d.bytes}
-  if(row.dataset.state!==d.status){
-   row.dataset.state=d.status;row.replaceChildren(label('span',''))
-   const ops=d.status==='Downloading'?['Pause','Cancel']:['Paused','Interrupted'].includes(d.status)?['Resume','Cancel']:[]
+  const review=d.status==='Received'||d.status==='Downloading'&&!(d.total>0),state=d.status+review
+  if(row.dataset.state!==state){
+   row.dataset.state=state;row.replaceChildren(label('span',''))
+   const ops=d.status==='Received'?['Review','Cancel']:d.status==='Downloading'?[...(review?['Review']:[]),'Pause','Cancel']:['Paused','Interrupted'].includes(d.status)?['Resume','Cancel']:[]
    for(const op of ops)row.append(button(op,op.toLowerCase()+' '+d.id,op+' '+d.name))
   }
-  row.firstChild.textContent=d.status+(d.bytes==null?'':' · '+size(d.bytes)+(d.total>0?' / '+size(d.total):''))
+  row.firstChild.textContent=(d.status==='Received'?'Received, may need your approval':d.status)+(d.bytes==null?'':' · '+size(d.bytes)+(d.total>0?' / '+size(d.total):''))
  }
 }
 let running=false

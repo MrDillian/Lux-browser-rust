@@ -19,6 +19,7 @@ pub enum Command {
     Pause(usize),
     Resume(usize),
     Cancel(usize),
+    Review(usize),
 }
 
 impl Command {
@@ -49,6 +50,7 @@ impl Command {
                     "pause" => Self::Pause(id),
                     "resume" => Self::Resume(id),
                     "cancel" => Self::Cancel(id),
+                    "review" => Self::Review(id),
                     _ => return None,
                 }
             }
@@ -137,6 +139,8 @@ mod tests {
             "close -1",
             "select +1",
             "cancel 0 1",
+            "review",
+            "review x",
             "go  ",
             "poll\n",
             "go x\0y",
@@ -147,6 +151,7 @@ mod tests {
             assert_eq!(Command::parse(raw), None);
         }
         assert_eq!(Command::parse(&format!("go {}", "x".repeat(8192))), None);
+        assert_eq!(Command::parse("review 7"), Some(Command::Review(7)));
         assert_eq!(
             Command::parse("go https://example.org:8080/a"),
             Some(Command::Go("https://example.org:8080/a".into()))

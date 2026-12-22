@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="640" viewBox="0 0 1040 640">
+<title>Lux private memory across five cycles of ten local tabs</title>
+<desc>Each two-minute cycle opens ten local pages, closes them and waits one minute. Shaded intervals show the period with all ten pages open. Incomplete samples are excluded.</desc>
+<style>text{font-family:Segoe UI,Arial,sans-serif;fill:#dce1f9;font-size:14px}.title{font-size:26px;font-weight:600}.small{fill:#abb4d1;font-size:13px}.axis{fill:#b4beda;text-anchor:end;font-size:12px}.section{font-size:17px;font-weight:600}</style>
+<rect width="1040" height="640" rx="18" fill="#121522"/>
+<text x="36" y="46" class="title">Lux  /  Ten-minute memory test</text>
+<text x="36" y="72" class="small">Five two-minute cycles  ·  Shading marks ten open pages  ·  Each cycle ends with one minute at Home</text>
+<path d="M715 39h28" stroke="#fbb467" stroke-width="3"/><text x="752" y="44">0.3 baseline</text>
+<path d="M873 39h28" stroke="#73dfd0" stroke-width="3"/><text x="910" y="44">0.4 update</text>
+<text x="36" y="114" class="section">Private resident memory (MiB)</text>
+<rect x="123.6" y="133" width="30.4" height="180" fill="#30374c"/>
+<rect x="306.0" y="133" width="30.4" height="180" fill="#30374c"/>
+<rect x="488.4" y="133" width="30.4" height="180" fill="#30374c"/>
+<rect x="670.8" y="133" width="30.4" height="180" fill="#30374c"/>
+<rect x="853.2" y="133" width="30.4" height="180" fill="#30374c"/>
+<path d="M78 313.0h912" stroke="#363c52"/><text x="67" y="317.0" class="axis">0</text>
+<path d="M78 268.0h912" stroke="#363c52"/><text x="67" y="272.0" class="axis">100</text>
+<path d="M78 223.0h912" stroke="#363c52"/><text x="67" y="227.0" class="axis">200</text>
+<path d="M78 178.0h912" stroke="#363c52"/><text x="67" y="182.0" class="axis">300</text>
+<path d="M78 133.0h912" stroke="#363c52"/><text x="67" y="137.0" class="axis">400</text>
+<text x="78.0" y="334" text-anchor="middle" class="small">0:00</text>
+<text x="169.2" y="334" text-anchor="middle" class="small">1:00</text>
+<text x="260.4" y="334" text-anchor="middle" class="small">2:00</text>
+<text x="351.6" y="334" text-anchor="middle" class="small">3:00</text>
+<text x="442.8" y="334" text-anchor="middle" class="small">4:00</text>
+<text x="534.0" y="334" text-anchor="middle" class="small">5:00</text>
+<text x="625.2" y="334" text-anchor="middle" class="small">6:00</text>
+<text x="716.4" y="334" text-anchor="middle" class="small">7:00</text>
+<text x="807.6" y="334" text-anchor="middle" class="small">8:00</text>
+<text x="898.8" y="334" text-anchor="middle" class="small">9:00</text>
+<text x="990.0" y="334" text-anchor="middle" class="small">10:00</text>
+<circle cx="238.19" cy="236.80" r="2.8" fill="#fbb467"/>
+<circle cx="245.78" cy="236.80" r="2.8" fill="#fbb467"/>
+<circle cx="253.38" cy="236.83" r="2.8" fill="#fbb467"/>
+<path d="M78.56 249.52 L86.19 231.27 L93.79 218.19 L101.39 214.11 L108.98 200.77 L116.56 185.89 L124.19 182.01 L131.79 183.79 L139.38 184.23 L146.98 184.21 M169.81 235.74 L177.38 235.56 L184.99 236.76 L192.58 237.20 L200.18 237.08 L207.79 235.84 L215.39 235.89 L223.01 236.62 L230.59 236.81 L238.19 236.80 L245.78 236.80 L253.38 236.83 L260.99 237.78 L268.59 224.46 L276.18 210.75 L283.79 206.14 L291.39 192.98 L298.99 178.80 L306.58 174.12 L314.18 176.03 L321.79 176.39 L329.38 176.45 M352.16 229.24 L359.79 232.29 L367.39 231.80 L374.99 233.20 L382.58 233.19" fill="none" stroke="#fbb467" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="238.19" cy="271.93" r="2.8" fill="#73dfd0"/>
+<circle cx="245.78" cy="271.87" r="2.8" fill="#73dfd0"/>
+<circle cx="253.38" cy="271.83" r="2.8" fill="#73dfd0"/>
+<path d="M78.56 277.61 L86.19 237.31 L93.79 223.45 L101.39 217.47 L108.98 203.08 L116.56 186.18 L124.19 182.54 L131.79 184.06 L139.38 184.29 L146.98 184.20 M169.81 272.68 L177.38 271.65 L184.99 272.25 L192.58 272.43 L200.18 272.43 L207.79 271.05 L215.39 271.12 L223.01 271.12 L230.59 271.84 L238.19 271.93 L245.78 271.87 L253.38 271.83 L260.99 271.93 L268.59 232.37 L276.18 218.40 L283.79 213.47 L291.39 200.79 L298.99 187.08 L306.58 182.12 L314.18 183.36 L321.79 183.73 L329.38 183.57 M352.16 269.24 L359.79 266.80 L367.39 268.53 L374.99 269.19 L382.58 269.20" fill="none" stroke="#73dfd0" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="36" y="363" class="section">Private committed memory (MiB)</text>
+<rect x="123.6" y="382" width="30.4" height="180" fill="#30374c"/>
+<rect x="306.0" y="382" width="30.4" height="180" fill="#30374c"/>
+<rect x="488.4" y="382" width="30.4" height="180" fill="#30374c"/>
+<rect x="670.8" y="382" width="30.4" height="180" fill="#30374c"/>
+<rect x="853.2" y="382" width="30.4" height="180" fill="#30374c"/>
+<path d="M78 562.0h912" stroke="#363c52"/><text x="67" y="566.0" class="axis">0</text>
+<path d="M78 517.0h912" stroke="#363c52"/><text x="67" y="521.0" class="axis">200</text>
+<path d="M78 472.0h912" stroke="#363c52"/><text x="67" y="476.0" class="axis">400</text>
+<path d="M78 427.0h912" stroke="#363c52"/><text x="67" y="431.0" class="axis">600</text>
+<path d="M78 382.0h912" stroke="#363c52"/><text x="67" y="386.0" class="axis">800</text>
+<text x="78.0" y="583" text-anchor="middle" class="small">0:00</text>
+<text x="169.2" y="583" text-anchor="middle" class="small">1:00</text>
+<text x="260.4" y="583" text-anchor="middle" class="small">2:00</text>
+<text x="351.6" y="583" text-anchor="middle" class="small">3:00</text>
+<text x="442.8" y="583" text-anchor="middle" class="small">4:00</text>
+<text x="534.0" y="583" text-anchor="middle" class="small">5:00</text>
+<text x="625.2" y="583" text-anchor="middle" class="small">6:00</text>
+<text x="716.4" y="583" text-anchor="middle" class="small">7:00</text>
+<text x="807.6" y="583" text-anchor="middle" class="small">8:00</text>
+<text x="898.8" y="583" text-anchor="middle" class="small">9:00</text>
+<text x="990.0" y="583" text-anchor="middle" class="small">10:00</text>
+<circle cx="238.19" cy="466.72" r="2.8" fill="#fbb467"/>
+<circle cx="245.78" cy="466.73" r="2.8" fill="#fbb467"/>
+<circle cx="253.38" cy="466.79" r="2.8" fill="#fbb467"/>
+<path d="M78.56 480.04 L86.19 460.82 L93.79 454.18 L101.39 454.01 L108.98 438.38 L116.56 422.00 L124.19 414.62 L131.79 418.70 L139.38 419.23 L146.98 419.28 M169.81 464.97 L177.38 466.17 L184.99 466.88 L192.58 467.11 L200.18 466.81 L207.79 466.25 L215.39 466.27 L223.01 466.63 L230.59 466.73 L238.19 466.72 L245.78 466.73 L253.38 466.79 L260.99 467.20 L268.59 452.57 L276.18 447.19 L283.79 444.40 L291.39 435.15 L298.99 417.15 L306.58 410.45 L314.18 413.63 L321.79 414.00 L329.38 414.09 M352.16 460.93 L359.79 463.30 L367.39 463.01 L374.99 463.73 L382.58 463.73" fill="none" stroke="#fbb467" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="238.19" cy="512.30" r="2.8" fill="#73dfd0"/>
+<circle cx="245.78" cy="512.27" r="2.8" fill="#73dfd0"/>
+<circle cx="253.38" cy="512.23" r="2.8" fill="#73dfd0"/>
+<path d="M78.56 526.09 L86.19 469.78 L93.79 457.06 L101.39 456.45 L108.98 444.89 L116.56 425.86 L124.19 420.29 L131.79 423.25 L139.38 423.51 L146.98 423.54 M169.81 512.45 L177.38 512.13 L184.99 512.45 L192.58 512.57 L200.18 512.57 L207.79 511.84 L215.39 511.88 L223.01 511.87 L230.59 512.26 L238.19 512.30 L245.78 512.27 L253.38 512.23 L260.99 512.30 L268.59 463.01 L276.18 456.03 L283.79 452.61 L291.39 442.41 L298.99 424.85 L306.58 419.08 L314.18 421.00 L321.79 421.35 L329.38 421.35 M352.16 510.89 L359.79 509.94 L367.39 510.80 L374.99 511.13 L382.58 511.14" fill="none" stroke="#73dfd0" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"/>
+<text class="small" x="36" y="618">Dots show the final 15 seconds of each cycle. Gaps mark incomplete measurements during process shutdown.</text></svg>

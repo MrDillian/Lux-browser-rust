@@ -2,6 +2,8 @@
 name = "lux-filter"
 version.workspace = true
 edition.workspace = true
+# The bundled lists are CC BY-SA 3.0. The code is MIT.
+license = "MIT AND CC-BY-SA-3.0"
 
 [dependencies]
 url.workspace = true

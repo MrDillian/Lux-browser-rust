@@ -11,7 +11,7 @@ use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::core::{BOOL, Interface, PWSTR, w};
 use wry::{WebView, WebViewExtWindows};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 type Removal = Box<dyn FnOnce() -> windows::core::Result<()>>;
 
@@ -41,8 +41,10 @@ impl Drop for Hooks {
 #[derive(Default)]
 pub struct Transfers {
     next: usize,
-    live: BTreeMap<usize, ICoreWebView2DownloadOperation>,
+    // Each operation is stored with the ID of the page that started it.
+    live: BTreeMap<usize, (usize, ICoreWebView2DownloadOperation)>,
     history: BTreeMap<usize, Value>,
+    order: VecDeque<usize>,
 }
 impl Transfers {
     pub fn len(&self) -> usize {
@@ -51,14 +53,19 @@ impl Transfers {
     pub fn running(&self) -> bool {
         !self.live.is_empty()
     }
-    fn add(&mut self, d: ICoreWebView2DownloadOperation) {
-        self.live.insert(self.next, d);
+    fn add(&mut self, page: usize, d: ICoreWebView2DownloadOperation) {
+        self.live.insert(self.next, (page, d));
         self.next += 1;
     }
     fn archive(&mut self, id: usize, data: Value) {
-        self.history.insert(id, data);
+        if self.history.insert(id, data).is_none() {
+            self.order.push_back(id);
+        }
         while self.history.len() > 64 {
-            self.history.pop_first();
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            self.history.remove(&oldest);
         }
     }
 }
@@ -74,11 +81,25 @@ pub fn restrict(view: &WebView, toolbar: bool) -> Outcome<()> {
     Ok(())
 }
 
+/// Show WebView2's own download prompt. The user makes any Keep or Delete decision there.
+pub fn show_downloads(view: &WebView) -> Outcome<()> {
+    // SAFETY: the controller is live on the UI STA.
+    unsafe {
+        let web = view.webview().cast::<ICoreWebView2_9>()?;
+        // Hiding a page hides the dialog but leaves it marked open, which makes Open a no-op.
+        web.CloseDefaultDownloadDialog()?;
+        web.OpenDefaultDownloadDialog()?;
+    }
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct Services {
     pub rules: Rc<Rules>,
     pub network: Live,
     pub blocked: Rc<Cell<usize>>,
+    pub blocked_queued: Rc<Cell<bool>>,
+    pub next_page: Rc<Cell<usize>>,
     pub downloads: Rc<RefCell<Transfers>>,
     pub proxy: Proxy,
 }
@@ -99,7 +120,7 @@ fn kind(ctx: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
 }
 
 impl Services {
-    pub fn attach(&self, view: &WebView) -> Outcome<Hooks> {
+    pub fn attach(&self, view: &WebView, id: usize) -> Outcome<Hooks> {
         restrict(view, false)?;
         let mut hooks = Hooks::default();
         let current = hooks.menu.clone();
@@ -189,7 +210,9 @@ impl Services {
                             )?;
                             args.SetResponse(&response)?;
                             services.blocked.set(services.blocked.get() + 1);
-                            let _ = services.proxy.send_event(Action::Blocked);
+                            if !services.blocked_queued.replace(true) {
+                                let _ = services.proxy.send_event(Action::Blocked);
+                            }
                         }
                         Ok(())
                     })();
@@ -315,7 +338,7 @@ impl Services {
                     if let Some(args) = args {
                         // Leave destinations, prompts and file safety decisions to WebView2.
                         let operation = args.DownloadOperation()?;
-                        downloads.borrow_mut().add(operation);
+                        downloads.borrow_mut().add(id, operation);
                         let _ = notify.send_event(Action::Refresh);
                     }
                     Ok(())
@@ -327,8 +350,68 @@ impl Services {
             hooks
                 .remove
                 .push(Box::new(move || owner.remove_DownloadStarting(registered)));
+
+            // Wry destroys the container window on window.close(). Drop the tab with it.
+            let closing = hooks.closing.clone();
+            let tx = self.proxy.clone();
+            web.add_WindowCloseRequested(
+                &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+                    if !closing.get() {
+                        let _ = tx.send_event(Action::Closed(id));
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+            let owner = web.clone();
+            let registered = token;
+            hooks.remove.push(Box::new(move || {
+                owner.remove_WindowCloseRequested(registered)
+            }));
+
+            // Every controller is invalid once the shared browser process exits.
+            let closing = hooks.closing.clone();
+            let tx = self.proxy.clone();
+            web.add_ProcessFailed(
+                &ProcessFailedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                    args.ProcessFailedKind(&mut kind)?;
+                    if !closing.get()
+                        && kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                    {
+                        let _ = tx.send_event(Action::Closed(id));
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+            let owner = web.clone();
+            let registered = token;
+            hooks
+                .remove
+                .push(Box::new(move || owner.remove_ProcessFailed(registered)));
+
+            // Subframes bypass the top-level navigation handler.
+            let owner = web.cast::<ICoreWebView2_18>()?;
+            owner.add_LaunchingExternalUriScheme(
+                &LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, args| {
+                    if let Some(args) = args {
+                        args.SetCancel(true)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+            let registered = token;
+            hooks.remove.push(Box::new(move || {
+                owner.remove_LaunchingExternalUriScheme(registered)
+            }));
         }
         Ok(hooks)
+    }
+    pub fn download_page(&self, id: usize) -> Option<usize> {
+        self.downloads.borrow().live.get(&id).map(|(page, _)| *page)
     }
     pub fn control(&self, id: usize, op: &str) -> Outcome<()> {
         let item = self
@@ -336,7 +419,7 @@ impl Services {
             .borrow()
             .live
             .get(&id)
-            .cloned()
+            .map(|(_, op)| op.clone())
             .ok_or("Download no longer available")?;
         // SAFETY: the retained operation and its controller share the UI thread.
         unsafe {
@@ -353,7 +436,7 @@ impl Services {
         // Never hold a RefCell borrow during a potentially reentrant COM call.
         let live = self.downloads.borrow().live.clone();
         let mut rows = self.downloads.borrow().history.clone();
-        for (id, op) in live {
+        for (id, (_, op)) in live {
             let item = details(&op, id)
                 .unwrap_or_else(|_| json!({"id":id,"name":"Download","status":"Unavailable"}));
             if matches!(
@@ -396,6 +479,9 @@ fn details(d: &ICoreWebView2DownloadOperation, id: usize) -> windows::core::Resu
         .to_string_lossy();
     let status = match state {
         COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED => "Complete",
+        // WebView2 does not expose a pending Keep/Delete decision. All bytes received
+        // without completion is the only visible sign of one.
+        COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS if total > 0 && bytes >= total => "Received",
         COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS => "Downloading",
         _ if reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_CANCELED => "Canceled",
         _ if resume.as_bool() && reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED => {

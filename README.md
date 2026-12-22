@@ -1,4 +1,6 @@
-# Lux 0.3
+# Lux 0.4
+
+> **Experimental preview.** Lux has had no independent security audit. Do not rely on it as your everyday browser or for sensitive accounts. The code was largely written with AI tools under human direction.
 
 A modular Windows browser. Rust owns navigation policy and the window. WebView2 owns rendering, networking, cookies, site history and JavaScript. Keep the toolbar separate from untrusted pages. Only the toolbar gets an IPC handler. Tao dispatches UI work on the main thread. Tokio handles local storage away from that thread.
 
@@ -22,7 +24,7 @@ cargo build --locked --release
 .\target\release\lux.exe
 ```
 
-Type a URL or search in the address bar. Bare domains use HTTPS. Localhost, 127.0.0.1 and [::1] default to HTTP. Searches go to DuckDuckGo. Use + for a tab, × to close a tab, the star to bookmark the current page, and Home to see bookmarks. Each tab has independent Back, Forward and Reload controls. Home covers the current page, which may keep playing audio. Tabs share web storage and cookies.
+Type a URL or search in the address bar. Bare domains use HTTPS. Localhost, 127.0.0.1 and [::1] default to HTTP. Searches go to DuckDuckGo. Use + for a tab, × to close a tab, the star to bookmark the current page, and Home to see bookmarks. Each tab has independent Back, Forward and Reload controls. Blank tabs do not start a content WebView. Home closes the current page, stops playback and clears that tab’s back/forward history. Use + to see the home page while keeping the existing tab. Tabs share web storage and cookies.
 
 ## Themes, links and downloads
 
@@ -30,7 +32,7 @@ Lux starts in dark mode. Use the sun or moon at the right of the toolbar to swit
 
 Right-click an HTTP(S) link and choose **Open link in new tab**. User-initiated new-window links also open in their own tabs. Lux opens the destination URL independently, without a shared JavaScript opener or form POST data. Unsolicited popups are suppressed.
 
-Click the download arrow to see file paths, progress and controls across tabs for this session. Pause, resume where available, or cancel. WebView2 handles file destinations, prompts and warnings. Keep Lux open until downloads finish. Files stay on disk after the session ends.
+Click the download arrow to see file paths, progress and controls across tabs for this session. Pause, resume where available, or cancel. If a file is fully received but not finished, WebView2 may be waiting for you to keep or delete it. Choose **Review** to return to its tab and open that prompt. WebView2 handles file destinations, prompts and warnings. Keep the originating tab and Lux open until downloads finish. The manager keeps active or resumable operations and up to 64 recent terminal records. Files stay on disk after the session ends.
 
 ## Built-in ad and tracker protection
 
@@ -56,6 +58,16 @@ Plain domains also work. The most specific domain wins. Later entries replace ea
 
 Lux requires an up-to-date WebView2 Runtime supporting ICoreWebView2_22. There is no extension manager, private mode, session restore, browser-wide shortcut handler or automatic Lux updater. The executable is unsigned. This preview has no independent security audit.
 
+Known gaps:
+
+- YouTube ads are not reliably blocked.
+- If the toolbar process crashes, Lux must be restarted.
+- Tab buttons use list positions, so a quick second click on × can close the neighbouring tab.
+- One failed status read can drop a running download from the manager.
+- Links that open other apps, such as mailto:, are cancelled.
+
+Microsoft Defender SmartScreen is left enabled for web content. It may send information about visited addresses and downloads to Microsoft.
+
 ## Verification
 
 ```powershell
@@ -73,6 +85,18 @@ For a manual smoke test, open a second tab, choose Rust, compare the page and ad
 See [the Windows audit and RAM guide](AUDIT.md) for profiling, command-line checks and the WebView2 checklist. Run the offline YouTube fixtures with Node.js and verify official upstream lists separately with the opt-in network test.
 
 ```powershell
-node --test crates/desktop/tests/youtube.mjs
+node --test crates/desktop/tests/youtube.mjs crates/desktop/tests/toolbar.mjs
 cargo test -p lux check_upstream -- --ignored --nocapture
 ```
+
+## Toolbar boundary and memory
+
+The embedded toolbar uses a fresh random capability per controller and an ordered, typed message protocol. Only that document has privileged IPC. Browser pages have host objects, web messages and DevTools disabled. The two data folders remain separate.
+
+Every content page owns a registration guard. It unregisters Lux callbacks and the resource filter on the UI thread before Wry releases the WebView. The download manager stores display metadata for completed transfers and polls only while operations remain live.
+
+See [the paired 10-minute stress test](verification/STRESS.md) for reproduction, results and limits. This covers repeated local page loads and closes. It does not characterize video playback or all website behavior.
+
+## Licence
+
+Lux source code is available under the [MIT License](LICENSE). The filter lists in crates/filter/lists are not covered by it. They remain by The EasyList authors under CC BY-SA 3.0, as described above. Dependencies keep their own licences.

@@ -18,6 +18,8 @@ function boot() {
       children: [], dataset: {}, classList: { toggle() {} },
       append(...nodes) { this.children.push(...nodes); },
       replaceChildren(...nodes) { this.children = nodes; },
+      prepend(...nodes) { this.children.unshift(...nodes); },
+      get firstChild() { return this.children[0]; },
       select() {}, blur() {}, scrollIntoView() {},
     };
   }
@@ -75,4 +77,19 @@ test('tab titles and bookmarks are plain labels, never commands on render',()=>{
   assert.equal(tabs[1].children[0].textContent,'example.org');
   tabs[1].children[1].onclick();
   assert.equal(messages[1],key+':2:close 1');
+});
+
+test('a fully received download offers review instead of pause',()=>{
+  const {ctx,get,document,messages,capability:key}=boot();
+  const row=document.createElement();
+  get('file7').children=[document.createElement(),document.createElement(),document.createElement(),row];
+  const item={id:7,name:'setup.exe',path:'setup.exe',bytes:5,total:10,status:'Downloading'};
+  const labels=()=>row.children.slice(1).map(b=>b.textContent);
+  ctx.transfers([item]);
+  assert.deepEqual(labels(),['Pause','Cancel']);
+  ctx.transfers([{...item,bytes:10,status:'Received'}]);
+  assert.deepEqual(labels(),['Review','Cancel']);
+  assert.match(row.firstChild.textContent,/may need your approval/);
+  row.children[1].onclick();
+  assert.equal(messages.at(-1),key+':2:review 7');
 });
