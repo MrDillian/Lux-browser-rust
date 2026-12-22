@@ -97,6 +97,12 @@ Every content page owns a registration guard. It unregisters Lux callbacks and t
 
 See [the paired 10-minute stress test](verification/STRESS.md) for reproduction, results and limits. This covers repeated local page loads and closes. It does not characterize video playback or all website behavior.
 
+## Contributors
+
+- [MrDillian](https://github.com/MrDillian): project owner, direction and hands-on testing
+- ChatGPT (OpenAI): AI contributor, original versions of Lux
+- Claude (Anthropic): AI contributor, code review, reliability fixes and download review
+
 ## Licence
 
 Lux source code is available under the [MIT License](LICENSE). The filter lists in crates/filter/lists are not covered by it. They remain by The EasyList authors under CC BY-SA 3.0, as described above. Dependencies keep their own licences.
